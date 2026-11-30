@@ -30,10 +30,12 @@ import {
     Platform,
     Pressable,
     ScrollView,
+    ScrollViewInstance,
     Share,
     StyleSheet,
     Text,
     TextInput,
+    TextInputInstance,
     View,
 } from "react-native";
 import Animated, {
@@ -112,9 +114,9 @@ export default function Index() {
     const [generating, setGenerating] = useState(false);
 
     const abortControllerRef = useRef<AbortController | null>(null);
-    const scrollViewRef = useRef<ScrollView>(null);
+    const scrollViewRef = useRef<ScrollViewInstance>(null);
     const loadedChatIdRef = useRef<string | null>(null);
-    const inputRef = useRef<TextInput>(null);
+    const inputRef = useRef<TextInputInstance>(null);
 
     const [showScrollBottom, setShowScrollBottom] = useState(false);
     const showScrollBottomRef = useRef(false);
