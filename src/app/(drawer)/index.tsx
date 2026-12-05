@@ -18,6 +18,7 @@ import * as Clipboard from "expo-clipboard";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
+import * as Speech from "expo-speech";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -112,11 +113,15 @@ export default function Index() {
     const [messages, setMessages] = useState<Message[]>([]);
     const [thinking, setThinking] = useState(false);
     const [generating, setGenerating] = useState(false);
+    const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(
+        null,
+    );
 
     const abortControllerRef = useRef<AbortController | null>(null);
     const scrollViewRef = useRef<ScrollViewInstance>(null);
     const loadedChatIdRef = useRef<string | null>(null);
     const inputRef = useRef<TextInputInstance>(null);
+    const speechRequestIdRef = useRef(0);
 
     const [showScrollBottom, setShowScrollBottom] = useState(false);
     const showScrollBottomRef = useRef(false);
@@ -210,6 +215,8 @@ export default function Index() {
         if (abortControllerRef.current) {
             abortControllerRef.current.abort();
         }
+
+        void stopSpeech();
 
         if (!activeChatId) {
             setMessages([]);
@@ -585,6 +592,19 @@ export default function Index() {
         });
     };
 
+    const stopSpeech = () => {
+        speechRequestIdRef.current += 1;
+        setSpeakingMessageId(null);
+        return Speech.stop();
+    };
+
+    useEffect(() => {
+        return () => {
+            speechRequestIdRef.current += 1;
+            void Speech.stop();
+        };
+    }, []);
+
     const handleCopyMessage = async (message: string) => {
         await Clipboard.setStringAsync(message);
         toast.show(
@@ -594,7 +614,51 @@ export default function Index() {
         );
     };
 
+    const handleToggleSpeakMessage = async (
+        messageId: string,
+        content: string,
+    ) => {
+        haptics.lightImpact();
+
+        if (speakingMessageId === messageId) {
+            await stopSpeech();
+            return;
+        }
+
+        const trimmed = content.trim();
+        if (!trimmed) {
+            return;
+        }
+
+        const requestId = ++speechRequestIdRef.current;
+        await Speech.stop();
+
+        if (speechRequestIdRef.current !== requestId) {
+            return;
+        }
+
+        const textToSpeak = trimmed.slice(0, Speech.maxSpeechInputLength);
+        setSpeakingMessageId(messageId);
+
+        const clearIfCurrent = () => {
+            if (speechRequestIdRef.current === requestId) {
+                setSpeakingMessageId(null);
+            }
+        };
+
+        Speech.speak(textToSpeak, {
+            onDone: clearIfCurrent,
+            onStopped: clearIfCurrent,
+            onError: (error) => {
+                console.error("Speech error:", error);
+                clearIfCurrent();
+            },
+        });
+    };
+
     const handleEditMessage = async (messageId: string) => {
+        void stopSpeech();
+
         if (thinking || generating) {
             return;
         }
@@ -640,6 +704,8 @@ export default function Index() {
     };
 
     const handleRegenerateMessage = async (messageId?: string) => {
+        void stopSpeech();
+
         if (thinking || generating || !activeChatId) {
             return;
         }
@@ -938,6 +1004,41 @@ export default function Index() {
                                                                       }
                                                                       color={
                                                                           Colors.textSecondary
+                                                                      }
+                                                                  />
+                                                              </Pressable>
+                                                              <Pressable
+                                                                  style={
+                                                                      styles.messageOptionButton
+                                                                  }
+                                                                  onPress={() =>
+                                                                      handleToggleSpeakMessage(
+                                                                          message.id,
+                                                                          message.content,
+                                                                      )
+                                                                  }
+                                                                  accessibilityLabel={
+                                                                      speakingMessageId ===
+                                                                      message.id
+                                                                          ? "Stop speaking"
+                                                                          : "Speak message"
+                                                                  }
+                                                              >
+                                                                  <RemixIcon
+                                                                      name={
+                                                                          speakingMessageId ===
+                                                                          message.id
+                                                                              ? "stop-circle-line"
+                                                                              : "volume-up-line"
+                                                                      }
+                                                                      size={
+                                                                          FontSizes.sm
+                                                                      }
+                                                                      color={
+                                                                          speakingMessageId ===
+                                                                          message.id
+                                                                              ? Colors.text
+                                                                              : Colors.textSecondary
                                                                       }
                                                                   />
                                                               </Pressable>
