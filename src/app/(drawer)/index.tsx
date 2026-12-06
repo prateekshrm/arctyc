@@ -1,4 +1,5 @@
 import Markdown from "@/components/ui/Markdown";
+import ReasoningBlock from "@/components/ui/ReasoningBlock";
 import {
     deleteMessages,
     getMessages,
@@ -43,8 +44,12 @@ import Animated, {
     Easing,
     FadeIn,
     FadeOut,
+    cancelAnimation,
     useAnimatedStyle,
     useSharedValue,
+    withDelay,
+    withRepeat,
+    withSequence,
     withTiming,
 } from "react-native-reanimated";
 import RemixIcon from "react-native-remix-icon";
@@ -54,8 +59,83 @@ type Message = {
     id: string;
     role: "user" | "assistant";
     content: string;
+    reasoning?: string;
     status?: "generating" | "complete" | "stopped" | "error";
 };
+
+function ThinkingIndicator() {
+    const pulseOpacity = useSharedValue(1);
+    const dot1 = useSharedValue(0.3);
+    const dot2 = useSharedValue(0.3);
+    const dot3 = useSharedValue(0.3);
+
+    useEffect(() => {
+        pulseOpacity.value = withRepeat(
+            withTiming(0.4, {
+                duration: 750,
+                easing: Easing.inOut(Easing.ease),
+            }),
+            -1,
+            true,
+        );
+
+        const animateDot = (dot: typeof dot1, delay: number) => {
+            dot.value = withDelay(
+                delay,
+                withRepeat(
+                    withSequence(
+                        withTiming(1, { duration: 350 }),
+                        withTiming(0.3, { duration: 350 }),
+                        withTiming(0.3, { duration: 300 }),
+                    ),
+                    -1,
+                    false,
+                ),
+            );
+        };
+
+        animateDot(dot1, 0);
+        animateDot(dot2, 180);
+        animateDot(dot3, 360);
+
+        return () => {
+            cancelAnimation(pulseOpacity);
+            cancelAnimation(dot1);
+            cancelAnimation(dot2);
+            cancelAnimation(dot3);
+        };
+    }, [pulseOpacity, dot1, dot2, dot3]);
+
+    const textStyle = useAnimatedStyle(() => ({
+        opacity: pulseOpacity.value,
+    }));
+    const dot1Style = useAnimatedStyle(() => ({
+        opacity: dot1.value,
+        transform: [{ scale: 0.85 + dot1.value * 0.25 }],
+    }));
+    const dot2Style = useAnimatedStyle(() => ({
+        opacity: dot2.value,
+        transform: [{ scale: 0.85 + dot2.value * 0.25 }],
+    }));
+    const dot3Style = useAnimatedStyle(() => ({
+        opacity: dot3.value,
+        transform: [{ scale: 0.85 + dot3.value * 0.25 }],
+    }));
+
+    return (
+        <View style={styles.thinkingMessage}>
+            <View style={styles.thinkingDots}>
+                <Animated.View style={[styles.thinkingDot, dot1Style]} />
+                <Animated.View style={[styles.thinkingDot, dot2Style]} />
+                <Animated.View style={[styles.thinkingDot, dot3Style]} />
+            </View>
+
+            <Animated.Text style={[styles.thinkingText, textStyle]}>
+                Thinking...
+            </Animated.Text>
+        </View>
+    );
+}
 
 export default function Index() {
     const insets = useSafeAreaInsets();
@@ -111,8 +191,8 @@ export default function Index() {
     const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
     const [messages, setMessages] = useState<Message[]>([]);
-    const [thinking, setThinking] = useState(false);
     const [generating, setGenerating] = useState(false);
+    const [reasoningEnabled, setReasoningEnabled] = useState(false);
     const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(
         null,
     );
@@ -232,6 +312,7 @@ export default function Index() {
                             id: m.id,
                             role: m.role,
                             content: m.content,
+                            reasoning: m.reasoning ?? undefined,
                             status: "complete",
                         })),
                     );
@@ -254,7 +335,7 @@ export default function Index() {
                 animated: true,
             });
         });
-    }, [generating, thinking]);
+    }, [generating]);
 
     useEffect(() => {
         if (__DEV__ || generating) {
@@ -318,7 +399,6 @@ export default function Index() {
             return;
         }
 
-        setThinking(true);
         setGenerating(true);
 
         const controller = new AbortController();
@@ -331,6 +411,7 @@ export default function Index() {
 
         try {
             let response = "";
+            let reasoning = "";
             let hasStartedResponding = false;
             const maxAttempts = 3;
 
@@ -342,6 +423,8 @@ export default function Index() {
                 try {
                     const result = streamText({
                         model,
+
+                        reasoning: reasoningEnabled ? "medium" : "none",
 
                         messages: conversation.slice(-20).map((message) => ({
                             role: message.role,
@@ -355,25 +438,46 @@ export default function Index() {
                         },
                     });
 
-                    for await (const delta of result.textStream) {
-                        response += delta;
+                    for await (const part of result.stream) {
+                        if (part.type === "reasoning-delta") {
+                            reasoning += part.text;
 
-                        if (!hasStartedResponding) {
-                            hasStartedResponding = true;
-                            setThinking(false);
+                            if (!hasStartedResponding) {
+                                hasStartedResponding = true;
+                            }
+
+                            setMessages((current) =>
+                                current.map((message) =>
+                                    message.id === assistantMessageId
+                                        ? {
+                                              ...message,
+                                              reasoning,
+                                              status: "generating",
+                                          }
+                                        : message,
+                                ),
+                            );
+                        } else if (part.type === "text-delta") {
+                            response += part.text;
+
+                            if (!hasStartedResponding) {
+                                hasStartedResponding = true;
+                            }
+
+                            setMessages((current) =>
+                                current.map((message) =>
+                                    message.id === assistantMessageId
+                                        ? {
+                                              ...message,
+                                              content: response,
+                                              status: "generating",
+                                          }
+                                        : message,
+                                ),
+                            );
+                        } else if (part.type === "error") {
+                            throw part.error;
                         }
-
-                        setMessages((current) =>
-                            current.map((message) =>
-                                message.id === assistantMessageId
-                                    ? {
-                                          ...message,
-                                          content: response,
-                                          status: "generating",
-                                      }
-                                    : message,
-                            ),
-                        );
                     }
 
                     // Stream finished normally.
@@ -395,10 +499,11 @@ export default function Index() {
                             ),
                         );
 
-                        if (response) {
+                        if (response || reasoning) {
                             await updateMessageContent(
                                 assistantMessageId,
                                 response,
+                                reasoning || undefined,
                             );
                         }
                         loadChats();
@@ -423,10 +528,11 @@ export default function Index() {
 
                     console.error("Stream error:", error);
 
-                    if (response) {
+                    if (response || reasoning) {
                         await updateMessageContent(
                             assistantMessageId,
                             response,
+                            reasoning || undefined,
                         );
                     }
                     loadChats();
@@ -452,18 +558,22 @@ export default function Index() {
                         ? {
                               ...message,
                               content: response,
+                              reasoning: reasoning || undefined,
                               status: "complete",
                           }
                         : message,
                 ),
             );
 
-            await updateMessageContent(assistantMessageId, response);
+            await updateMessageContent(
+                assistantMessageId,
+                response,
+                reasoning || undefined,
+            );
             loadChats();
 
             console.log("AI response:", response);
         } finally {
-            setThinking(false);
             setGenerating(false);
 
             if (abortControllerRef.current === controller) {
@@ -475,7 +585,7 @@ export default function Index() {
     const sendMessage = async () => {
         const prompt = value.trim();
 
-        if (!prompt || thinking || generating) {
+        if (!prompt || generating) {
             return;
         }
 
@@ -659,7 +769,7 @@ export default function Index() {
     const handleEditMessage = async (messageId: string) => {
         void stopSpeech();
 
-        if (thinking || generating) {
+        if (generating) {
             return;
         }
 
@@ -706,7 +816,7 @@ export default function Index() {
     const handleRegenerateMessage = async (messageId?: string) => {
         void stopSpeech();
 
-        if (thinking || generating || !activeChatId) {
+        if (generating || !activeChatId) {
             return;
         }
 
@@ -876,18 +986,10 @@ export default function Index() {
                             onLayout={handleScrollViewLayout}
                             onContentSizeChange={handleContentSizeChange}
                         >
-                            {messages.length === 0 && !thinking
+                            {messages.length === 0
                                 ? renderEmptyChatState()
                                 : messages.map((message) => {
                                       const isUser = message.role === "user";
-
-                                      if (
-                                          !isUser &&
-                                          !message.content &&
-                                          thinking
-                                      ) {
-                                          return null;
-                                      }
 
                                       return (
                                           <View
@@ -915,15 +1017,36 @@ export default function Index() {
                                                       >
                                                           {message.content}
                                                       </Text>
+                                                  ) : message.status ===
+                                                        "generating" &&
+                                                    !message.content &&
+                                                    !message.reasoning ? (
+                                                      <ThinkingIndicator />
                                                   ) : (
-                                                      <Markdown
-                                                          markdown={
-                                                              message.content
-                                                          }
-                                                          generating={
-                                                              generating
-                                                          }
-                                                      />
+                                                      <>
+                                                          {!!message.reasoning && (
+                                                              <ReasoningBlock
+                                                                  reasoning={
+                                                                      message.reasoning
+                                                                  }
+                                                                  isStreaming={
+                                                                      message.status ===
+                                                                          "generating" &&
+                                                                      !message.content
+                                                                  }
+                                                              />
+                                                          )}
+                                                          {!!message.content && (
+                                                              <Markdown
+                                                                  markdown={
+                                                                      message.content
+                                                                  }
+                                                                  generating={
+                                                                      generating
+                                                                  }
+                                                              />
+                                                          )}
+                                                      </>
                                                   )}
                                               </View>
                                               <View
@@ -1072,28 +1195,7 @@ export default function Index() {
                                       );
                                   })}
 
-                            {thinking && (
-                                <View
-                                    style={[
-                                        styles.messageRow,
-                                        styles.assistantMessageRow,
-                                    ]}
-                                >
-                                    <View style={styles.thinkingMessage}>
-                                        <View style={styles.thinkingDots}>
-                                            <View style={styles.thinkingDot} />
-                                            <View style={styles.thinkingDot} />
-                                            <View style={styles.thinkingDot} />
-                                        </View>
-
-                                        <Text style={styles.thinkingText}>
-                                            Thinking
-                                        </Text>
-                                    </View>
-                                </View>
-                            )}
                             {!generating &&
-                                !thinking &&
                                 messages.length > 0 &&
                                 messages[messages.length - 1]?.role ===
                                     "assistant" &&
@@ -1210,6 +1312,45 @@ export default function Index() {
 
                     {/* Row 2: Actions */}
                     <View style={styles.inputActions}>
+                        {!!activeModel && !isModelLoading && (
+                            <Pressable
+                                style={[
+                                    styles.reasoningButton,
+                                    reasoningEnabled &&
+                                        styles.reasoningButtonActive,
+                                    generating && styles.sendButtonDisabled,
+                                ]}
+                                onPress={() => {
+                                    haptics.lightImpact();
+                                    setReasoningEnabled((prev) => !prev);
+                                }}
+                                disabled={generating}
+                                accessibilityRole="button"
+                                accessibilityLabel={
+                                    reasoningEnabled
+                                        ? "Disable reasoning"
+                                        : "Enable reasoning"
+                                }
+                                accessibilityState={{
+                                    checked: reasoningEnabled,
+                                    disabled: generating,
+                                }}
+                            >
+                                <RemixIcon
+                                    name={
+                                        reasoningEnabled
+                                            ? "brain-fill"
+                                            : "brain-line"
+                                    }
+                                    size={FontSizes.lg}
+                                    color={
+                                        reasoningEnabled
+                                            ? Colors.text
+                                            : Colors.textInverse
+                                    }
+                                />
+                            </Pressable>
+                        )}
                         <Pressable
                             style={[
                                 styles.sendButton,
@@ -1398,20 +1539,20 @@ const styles = StyleSheet.create({
     thinkingDots: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 3,
+        gap: 4,
     },
 
     thinkingDot: {
-        width: 4,
-        height: 4,
-        borderRadius: 2,
-        backgroundColor: Colors.textMuted,
+        width: 5,
+        height: 5,
+        borderRadius: 2.5,
+        backgroundColor: Colors.textSecondary,
     },
 
     thinkingText: {
         fontSize: FontSizes.sm,
-        fontFamily: "DMSans-Regular",
-        color: Colors.textMuted,
+        fontFamily: "DMSans-Medium",
+        color: Colors.textSecondary,
     },
 
     messageText: {
@@ -1472,8 +1613,22 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "flex-end",
+        gap: 8,
         padding: 10,
         backgroundColor: Colors.primary,
+    },
+
+    reasoningButton: {
+        height: 36,
+        width: 36,
+        borderRadius: 20,
+        backgroundColor: Colors.secondary,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    reasoningButtonActive: {
+        backgroundColor: Colors.surface,
     },
 
     sendButton: {

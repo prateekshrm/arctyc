@@ -12,6 +12,7 @@ export type DBMessage = {
     chat_id: string;
     role: "user" | "assistant";
     content: string;
+    reasoning?: string | null;
     created_at: number;
 };
 
@@ -36,10 +37,20 @@ export const getDatabase = (): SQLite.SQLiteDatabase => {
                 chat_id TEXT NOT NULL,
                 role TEXT NOT NULL,
                 content TEXT NOT NULL,
+                reasoning TEXT,
                 created_at INTEGER NOT NULL,
                 FOREIGN KEY (chat_id) REFERENCES chats (id) ON DELETE CASCADE
             );
         `);
+
+        const columns = dbInstance.getAllSync<{ name: string }>(
+            "PRAGMA table_info(messages)",
+        );
+        if (!columns.some((col) => col.name === "reasoning")) {
+            dbInstance.execSync(
+                "ALTER TABLE messages ADD COLUMN reasoning TEXT",
+            );
+        }
     }
     return dbInstance;
 };
@@ -89,6 +100,7 @@ export const saveMessage = async (
         id: string;
         role: "user" | "assistant";
         content: string;
+        reasoning?: string;
         createdAt?: number;
     },
 ): Promise<void> => {
@@ -96,10 +108,17 @@ export const saveMessage = async (
     const now = message.createdAt ?? Date.now();
 
     await db.runAsync(
-        `INSERT INTO messages (id, chat_id, role, content, created_at)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET content = excluded.content`,
-        [message.id, chatId, message.role, message.content, now],
+        `INSERT INTO messages (id, chat_id, role, content, reasoning, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET content = excluded.content, reasoning = excluded.reasoning`,
+        [
+            message.id,
+            chatId,
+            message.role,
+            message.content,
+            message.reasoning ?? null,
+            now,
+        ],
     );
 
     // Update parent chat's updated_at
@@ -112,12 +131,13 @@ export const saveMessage = async (
 export const updateMessageContent = async (
     id: string,
     content: string,
+    reasoning?: string,
 ): Promise<void> => {
     const db = getDatabase();
-    await db.runAsync("UPDATE messages SET content = ? WHERE id = ?", [
-        content,
-        id,
-    ]);
+    await db.runAsync(
+        "UPDATE messages SET content = ?, reasoning = ? WHERE id = ?",
+        [content, reasoning ?? null, id],
+    );
 };
 
 export const deleteMessages = async (ids: string[]): Promise<void> => {
