@@ -150,6 +150,12 @@ export default function Index() {
         measuredHeaderHeight > 0 ? measuredHeaderHeight : insets.top + 64;
 
     const activeModel = useModelStore((state) => state.activeModelId);
+    const supportsReasoning = useModelStore((state) =>
+        state.activeModelId
+            ? (state.models.find((model) => model.id === state.activeModelId)
+                  ?.supportsReasoning ?? false)
+            : false,
+    );
     const isModelLoading = useModelStore((state) => state.isModelLoading);
 
     const chatOptionsOpen = useLayoutStore((state) => state.chatOptionsOpen);
@@ -193,6 +199,12 @@ export default function Index() {
     const [messages, setMessages] = useState<Message[]>([]);
     const [generating, setGenerating] = useState(false);
     const [reasoningEnabled, setReasoningEnabled] = useState(false);
+
+    useEffect(() => {
+        if (!supportsReasoning) {
+            setReasoningEnabled(false);
+        }
+    }, [supportsReasoning]);
     const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(
         null,
     );
@@ -424,7 +436,10 @@ export default function Index() {
                     const result = streamText({
                         model,
 
-                        reasoning: reasoningEnabled ? "medium" : "none",
+                        reasoning:
+                            supportsReasoning && reasoningEnabled
+                                ? "medium"
+                                : "none",
 
                         messages: conversation.slice(-20).map((message) => ({
                             role: message.role,
@@ -1312,45 +1327,47 @@ export default function Index() {
 
                     {/* Row 2: Actions */}
                     <View style={styles.inputActions}>
-                        {!!activeModel && !isModelLoading && (
-                            <Pressable
-                                style={[
-                                    styles.reasoningButton,
-                                    reasoningEnabled &&
-                                        styles.reasoningButtonActive,
-                                    generating && styles.sendButtonDisabled,
-                                ]}
-                                onPress={() => {
-                                    haptics.lightImpact();
-                                    setReasoningEnabled((prev) => !prev);
-                                }}
-                                disabled={generating}
-                                accessibilityRole="button"
-                                accessibilityLabel={
-                                    reasoningEnabled
-                                        ? "Disable reasoning"
-                                        : "Enable reasoning"
-                                }
-                                accessibilityState={{
-                                    checked: reasoningEnabled,
-                                    disabled: generating,
-                                }}
-                            >
-                                <RemixIcon
-                                    name={
+                        {!!activeModel &&
+                            !isModelLoading &&
+                            supportsReasoning && (
+                                <Pressable
+                                    style={[
+                                        styles.reasoningButton,
+                                        reasoningEnabled &&
+                                            styles.reasoningButtonActive,
+                                        generating && styles.sendButtonDisabled,
+                                    ]}
+                                    onPress={() => {
+                                        haptics.lightImpact();
+                                        setReasoningEnabled((prev) => !prev);
+                                    }}
+                                    disabled={generating}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={
                                         reasoningEnabled
-                                            ? "brain-fill"
-                                            : "brain-line"
+                                            ? "Disable reasoning"
+                                            : "Enable reasoning"
                                     }
-                                    size={FontSizes.lg}
-                                    color={
-                                        reasoningEnabled
-                                            ? Colors.text
-                                            : Colors.textInverse
-                                    }
-                                />
-                            </Pressable>
-                        )}
+                                    accessibilityState={{
+                                        checked: reasoningEnabled,
+                                        disabled: generating,
+                                    }}
+                                >
+                                    <RemixIcon
+                                        name={
+                                            reasoningEnabled
+                                                ? "brain-fill"
+                                                : "brain-line"
+                                        }
+                                        size={FontSizes.lg}
+                                        color={
+                                            reasoningEnabled
+                                                ? Colors.text
+                                                : Colors.textInverse
+                                        }
+                                    />
+                                </Pressable>
+                            )}
                         <Pressable
                             style={[
                                 styles.sendButton,

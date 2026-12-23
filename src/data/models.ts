@@ -33,6 +33,8 @@ export type ModelDefinition = {
 
     capabilities: ModelCapability[];
 
+    supportsReasoning: boolean;
+
     description: string;
 };
 
@@ -64,6 +66,8 @@ export const MODEL_CATALOG: ModelDefinition[] = [
 
         capabilities: ["chat", "reasoning", "multilingual"],
 
+        supportsReasoning: true,
+
         description:
             "Ultra-lightweight model for fast responses and lower-end devices.",
     },
@@ -87,6 +91,8 @@ export const MODEL_CATALOG: ModelDefinition[] = [
         },
 
         capabilities: ["chat", "reasoning", "coding", "multilingual"],
+
+        supportsReasoning: true,
 
         description:
             "Small and efficient model offering a strong balance of quality and performance.",
@@ -112,6 +118,8 @@ export const MODEL_CATALOG: ModelDefinition[] = [
 
         capabilities: ["chat", "reasoning", "coding", "multilingual"],
 
+        supportsReasoning: true,
+
         description:
             "Strong general-purpose local model for reasoning, coding, and everyday conversations.",
     },
@@ -135,6 +143,8 @@ export const MODEL_CATALOG: ModelDefinition[] = [
         },
 
         capabilities: ["chat", "reasoning", "coding", "multilingual"],
+
+        supportsReasoning: true,
 
         description:
             "High-quality local model for powerful phones and devices with ample memory.",
@@ -165,6 +175,8 @@ export const MODEL_CATALOG: ModelDefinition[] = [
 
         capabilities: ["chat", "coding"],
 
+        supportsReasoning: false,
+
         description:
             "Compact instruction-tuned Llama model for fast everyday conversations.",
     },
@@ -189,6 +201,8 @@ export const MODEL_CATALOG: ModelDefinition[] = [
         },
 
         capabilities: ["chat", "coding"],
+
+        supportsReasoning: false,
 
         description:
             "Capable general-purpose Llama model with a good balance of quality and device requirements.",
@@ -218,6 +232,8 @@ export const MODEL_CATALOG: ModelDefinition[] = [
 
         capabilities: ["chat", "multilingual"],
 
+        supportsReasoning: false,
+
         description:
             "Compact instruction-tuned Gemma model designed for efficient local inference.",
     },
@@ -241,6 +257,8 @@ export const MODEL_CATALOG: ModelDefinition[] = [
         },
 
         capabilities: ["chat", "reasoning", "multilingual", "vision"],
+
+        supportsReasoning: true,
 
         description:
             "Strong multimodal Gemma model for capable devices, supporting text and image understanding.",
