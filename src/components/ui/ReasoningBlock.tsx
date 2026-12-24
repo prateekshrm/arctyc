@@ -96,7 +96,7 @@ export default function ReasoningBlock({
 const styles = StyleSheet.create({
     container: {
         marginBottom: 10,
-        borderRadius: 20,
+        borderRadius: 17,
         backgroundColor: Colors.surfaceSecondary,
         overflow: "hidden",
     },
