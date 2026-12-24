@@ -193,7 +193,6 @@ export default function Index() {
     }));
 
     const [value, setValue] = useState("");
-    const [inputHeight, setInputHeight] = useState(40);
     const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
     const [messages, setMessages] = useState<Message[]>([]);
@@ -665,7 +664,6 @@ export default function Index() {
         setMessages((current) => [...current, userMessage, assistantMessage]);
 
         setValue("");
-        setInputHeight(40);
 
         await streamAssistantResponse(conversation, assistantMessageId);
     };
@@ -1309,20 +1307,7 @@ export default function Index() {
                         onChangeText={setValue}
                         returnKeyType="default"
                         editable={!!activeModel && !generating}
-                        style={[
-                            styles.input,
-                            {
-                                height: Math.max(40, inputHeight),
-                            },
-                        ]}
-                        onContentSizeChange={(event) => {
-                            const contentHeight =
-                                event.nativeEvent.contentSize.height;
-
-                            setInputHeight(
-                                Math.min(136, Math.max(40, contentHeight)),
-                            );
-                        }}
+                        style={styles.input}
                     />
 
                     {/* Row 2: Actions */}
