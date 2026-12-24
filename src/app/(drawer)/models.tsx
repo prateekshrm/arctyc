@@ -614,6 +614,24 @@ const ModelCard = memo(
                             {model.requirements.minimumRamGB} GB+ RAM
                         </Text>
                     </View>
+
+                    {model.supportsReasoning && (
+                        <View style={styles.specBadge}>
+                            <RemixIcon
+                                name="brain-line"
+                                size={12}
+                                color={Colors.text}
+                            />
+                            <Text
+                                style={[
+                                    styles.specBadgeText,
+                                    styles.specBadgeTextReasoning,
+                                ]}
+                            >
+                                Reasoning
+                            </Text>
+                        </View>
+                    )}
                 </View>
 
                 {/* Error Banner */}
@@ -1189,6 +1207,10 @@ const styles = StyleSheet.create({
 
     specBadgeTextUnsupported: {
         color: Colors.error,
+    },
+
+    specBadgeTextReasoning: {
+        color: Colors.text,
     },
 
     /* Error Box */
