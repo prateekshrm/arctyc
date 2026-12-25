@@ -25,7 +25,6 @@ import { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Keyboard,
-    KeyboardAvoidingView,
     LayoutChangeEvent,
     NativeScrollEvent,
     NativeSyntheticEvent,
@@ -40,6 +39,7 @@ import {
     TextInputInstance,
     View,
 } from "react-native";
+import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, {
     Easing,
     FadeIn,
@@ -145,9 +145,28 @@ export default function Index() {
 
     const showDialog = useDialogStore((state) => state.showDialog);
 
-    const measuredHeaderHeight = useLayoutStore((state) => state.headerHeight);
-    const headerHeight =
-        measuredHeaderHeight > 0 ? measuredHeaderHeight : insets.top + 64;
+    const { height: keyboardHeight, progress: keyboardProgress } =
+        useReanimatedKeyboardAnimation();
+
+    const animatedContainerStyle = useAnimatedStyle(() => {
+        const offset = Math.max(
+            0,
+            -keyboardHeight.value - insets.bottom * keyboardProgress.value,
+        );
+        return {
+            paddingBottom: offset,
+        };
+    });
+
+    const animatedInputAreaStyle = useAnimatedStyle(() => {
+        const offset = Math.max(
+            0,
+            -keyboardHeight.value - insets.bottom * keyboardProgress.value,
+        );
+        return {
+            transform: [{ translateY: -offset }],
+        };
+    });
 
     const activeModel = useModelStore((state) => state.activeModelId);
     const supportsReasoning = useModelStore((state) =>
@@ -193,7 +212,6 @@ export default function Index() {
     }));
 
     const [value, setValue] = useState("");
-    const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
     const [messages, setMessages] = useState<Message[]>([]);
     const [generating, setGenerating] = useState(false);
@@ -365,11 +383,8 @@ export default function Index() {
     useEffect(() => {
         const showEvent =
             Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-        const hideEvent =
-            Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
 
         const showSubscription = Keyboard.addListener(showEvent, () => {
-            setIsKeyboardVisible(true);
             requestAnimationFrame(() => {
                 scrollViewRef.current?.scrollToEnd({
                     animated: true,
@@ -377,13 +392,8 @@ export default function Index() {
             });
         });
 
-        const hideSubscription = Keyboard.addListener(hideEvent, () => {
-            setIsKeyboardVisible(false);
-        });
-
         return () => {
             showSubscription.remove();
-            hideSubscription.remove();
         };
     }, []);
 
@@ -933,11 +943,7 @@ export default function Index() {
     };
 
     return (
-        <KeyboardAvoidingView
-            style={styles.mainContainer}
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
-            keyboardVerticalOffset={headerHeight}
-        >
+        <View style={styles.mainContainer}>
             <StatusBar style="light" />
 
             {/* Chat Options */}
@@ -979,7 +985,7 @@ export default function Index() {
                 </Animated.View>
             </Animated.View>
 
-            <View style={styles.container}>
+            <Animated.View style={[styles.container, animatedContainerStyle]}>
                 {/* Chat */}
                 {activeModel || activeChatId ? (
                     <>
@@ -1235,6 +1241,7 @@ export default function Index() {
                                     {
                                         bottom: inputAreaHeight,
                                     },
+                                    animatedInputAreaStyle,
                                 ]}
                             >
                                 <Pressable
@@ -1260,9 +1267,9 @@ export default function Index() {
                 ) : (
                     renderNoModelState()
                 )}
-            </View>
+            </Animated.View>
             {/* Input */}
-            <View
+            <Animated.View
                 onLayout={(e) => {
                     const height = Math.round(e.nativeEvent.layout.height);
                     if (height > 0) {
@@ -1272,10 +1279,9 @@ export default function Index() {
                 style={[
                     styles.inputArea,
                     {
-                        paddingBottom: isKeyboardVisible
-                            ? 16
-                            : insets.bottom + 16,
+                        paddingBottom: insets.bottom + 16,
                     },
+                    animatedInputAreaStyle,
                 ]}
             >
                 <LinearGradient
@@ -1401,8 +1407,8 @@ export default function Index() {
                         </Pressable>
                     </View>
                 </View>
-            </View>
-        </KeyboardAvoidingView>
+            </Animated.View>
+        </View>
     );
 }
 

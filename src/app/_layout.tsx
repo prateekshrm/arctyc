@@ -1,6 +1,6 @@
 import Dialog from "@/components/ui/Dialog";
-import Toast from "@/components/ui/Toast";
 import Header from "@/components/ui/Header";
+import Toast from "@/components/ui/Toast";
 import { usePreferencesStore } from "@/stores/preferences.store";
 import { DMSans_400Regular } from "@expo-google-fonts/dm-sans/400Regular";
 import { DMSans_500Medium } from "@expo-google-fonts/dm-sans/500Medium";
@@ -12,6 +12,7 @@ import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -42,7 +43,7 @@ export default function RootLayout() {
     }, [hydrated, fontsLoaded]);
 
     return (
-        <>
+        <KeyboardProvider>
             <Dialog />
             <Toast />
             <Stack
@@ -69,6 +70,6 @@ export default function RootLayout() {
                     <Stack.Screen name="about" options={{ title: "About" }} />
                 </Stack.Protected>
             </Stack>
-        </>
+        </KeyboardProvider>
     );
 }
